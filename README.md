@@ -4,7 +4,23 @@ This is my Steam Frame fork of [Banjo: Recompiled](https://github.com/BanjoRecom
 
 **EXPERIMENTAL.** This is a personal-use project and is still a work in progress. You need the supported US 1.0 Banjo-Kazooie ROM from your own copy of the game. The repository contains source and build tools, not the ROM or generated game data.
 
-**Want to play on Steam Frame?** Download the prebuilt standalone package from the [v0.1.0 prerelease](https://github.com/astromaddie/banjo-vr/releases/tag/v0.1.0); no compiler is needed. You still need the supported US 1.0 Banjo-Kazooie ROM from your own copy.
+## Install
+
+Grab `BanjoVR-v0.1.1-SteamFrame-install.zip` from the [releases](https://github.com/astromaddie/banjo-vr/releases), unzip it and run the installer on the Frame (a terminal in Desktop Mode, or SSH):
+
+```sh
+./install-banjovr.sh --rom "/path/to/Banjo-Kazooie (USA).z64"
+```
+
+Or run it from a computer that can SSH to the Frame; the ROM can be on that computer:
+
+```sh
+./install-banjovr.sh --frame steamos@<frame-name>.local --rom "/path/to/Banjo-Kazooie (USA).z64"
+```
+
+You need your own Banjo-Kazooie US 1.0 (NTSC-U) dump, SHA-1 `1fe1632098865f639e22c11b9a81ee8f29c75d7a` (.z64, .v64 or .n64). It goes to `~/.local/share/BanjoRecompiled/bk.n64.us.1.0.z64`; `--rom` checks it and copies it there, or you can put it there yourself. If it's missing or wrong, Load ROM in the launcher tells you what it found and where the right one goes.
+
+The installer adds BanjoVR to your Steam library as a VR entry at 120 Hz. To update, run a newer installer the same way; your saves and settings stay. `./install-banjovr.sh --uninstall` removes the entry and `~/Games/BanjoVR` and leaves your ROM, saves and settings alone.
 
 ## What the Frame fork adds
 
