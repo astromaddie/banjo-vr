@@ -23,6 +23,10 @@ check_hash() {
 check_hash "$rt64_patch" "$rt64_patch_sha256"
 check_hash "$plume_patch" "$plume_patch_sha256"
 
+# The launcher patches every build needs, flat or VR. Runs before the renderer checks below,
+# which can return early.
+bash "$repo/tools/prepare-dependency-patches.sh"
+
 status_paths() {
 	git -C "$1" status --porcelain --untracked-files=all | awk '{print $2}' | LC_ALL=C sort
 }

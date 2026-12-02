@@ -1,0 +1,93 @@
+diff --git a/librecomp/include/librecomp/game.hpp b/librecomp/include/librecomp/game.hpp
+index 7f1533e..c6c8013 100644
+--- a/librecomp/include/librecomp/game.hpp
++++ b/librecomp/include/librecomp/game.hpp
+@@ -86,7 +86,12 @@ namespace recomp {
+     void register_config_path(std::filesystem::path path);
+     std::filesystem::path get_config_path();
+     bool register_game(const recomp::GameEntry& entry);
++    // Rechecks every registered game's stored ROM. A game whose stored ROM no longer
++    // matches loses its valid status.
+     void check_all_stored_roms();
++    // Off by default: a stored ROM that fails its hash check is deleted. When on, it's left
++    // in place so the frontend can tell the player what's wrong with it.
++    void set_preserve_invalid_stored_roms(bool preserve);
+     bool load_stored_rom(std::u8string& game_id);
+     RomValidationError select_rom(const std::filesystem::path& rom_path, std::u8string& game_id);
+     bool is_rom_valid(std::u8string& game_id);
+diff --git a/librecomp/src/recomp.cpp b/librecomp/src/recomp.cpp
+index 1200f77..c3c105c 100644
+--- a/librecomp/src/recomp.cpp
++++ b/librecomp/src/recomp.cpp
+@@ -194,12 +194,38 @@ bool write_file(const std::filesystem::path& path, const std::vector<uint8_t>& d
+     return true;
+ }
+ 
++static bool preserve_invalid_stored_roms = false;
++
++void recomp::set_preserve_invalid_stored_roms(bool preserve) {
++    preserve_invalid_stored_roms = preserve;
++}
++
++// Reading a directory or another special file as a ROM isn't safe, so only regular files
++// (or links to them) get hashed.
++static bool is_regular_stored_file(const std::filesystem::path& path) {
++    std::error_code ec;
++    if (std::filesystem::is_regular_file(path, ec)) {
++        return true;
++    }
++    if (!preserve_invalid_stored_roms) {
++        std::filesystem::remove(path, ec);
++    }
++    return false;
++}
++
+ bool check_stored_rom(const recomp::GameEntry& game_entry) {
+-    std::vector stored_rom_data = read_file(config_path / game_entry.stored_filename());
++    std::filesystem::path stored_path = config_path / game_entry.stored_filename();
++    if (!is_regular_stored_file(stored_path)) {
++        return false;
++    }
++
++    std::vector stored_rom_data = read_file(stored_path);
+ 
+     if (!check_hash(stored_rom_data, game_entry.rom_hash)) {
+         // Incorrect hash, remove the stored ROM file if it exists.
+-        std::filesystem::remove(config_path / game_entry.stored_filename());
++        if (!preserve_invalid_stored_roms) {
++            std::filesystem::remove(stored_path);
++        }
+         return false;
+     }
+ 
+@@ -217,6 +243,9 @@ void recomp::check_all_stored_roms() {
+         if (check_stored_rom(cur_rom_entry.second)) {
+             valid_game_roms.insert(cur_rom_entry.first);
+         }
++        else {
++            valid_game_roms.erase(cur_rom_entry.first);
++        }
+     }
+ }
+ 
+@@ -227,11 +256,18 @@ bool recomp::load_stored_rom(std::u8string& game_id) {
+         return false;
+     }
+     
+-    std::vector<uint8_t> stored_rom_data = read_file(config_path / find_it->second.stored_filename());
++    std::filesystem::path stored_path = config_path / find_it->second.stored_filename();
++    if (!is_regular_stored_file(stored_path)) {
++        return false;
++    }
++
++    std::vector<uint8_t> stored_rom_data = read_file(stored_path);
+ 
+     if (!check_hash(stored_rom_data, find_it->second.rom_hash)) {
+         // The ROM no longer has the right hash, delete it.
+-        std::filesystem::remove(config_path / find_it->second.stored_filename());
++        if (!preserve_invalid_stored_roms) {
++            std::filesystem::remove(stored_path);
++        }
+         return false;
+     }
+ 

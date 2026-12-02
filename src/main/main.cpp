@@ -44,6 +44,7 @@
 #include "recomp_data.h"
 #include "ovl_patches.hpp"
 #include "theme.h"
+#include "frame_rom.h"
 #include "librecomp/game.hpp"
 #include "librecomp/mods.hpp"
 #include "librecomp/helpers.hpp"
@@ -587,6 +588,48 @@ void reorder_texture_pack(recomp::mods::ModContext&) {
     recompui::renderer::trigger_texture_pack_update();
 }
 
+// Steam Frame: Load ROM and Start Game check the stored ROM instead of opening the desktop
+// file picker, and explain a missing or wrong ROM in the launcher's own prompt.
+static banjo::frame_rom::RomSpec frame_rom_spec() {
+    const recomp::GameEntry& game = supported_games[0];
+    return {
+        .game_name = game.display_name,
+        .dump_name = "US 1.0 (NTSC-U)",
+        .internal_name = game.internal_name,
+        .region_code = 'E',
+        .revision = 0,
+        .xxh3 = game.rom_hash,
+        .sha1 = "1fe1632098865f639e22c11b9a81ee8f29c75d7a",
+        .size = 16 * 1024 * 1024,
+    };
+}
+
+// True when the stored ROM is good and the runtime agrees. Otherwise shows the prompt.
+static bool frame_rom_check(const char* action) {
+    const recomp::GameEntry& game = supported_games[0];
+    std::filesystem::path path = recomp::get_config_path() / std::filesystem::path(game.stored_filename());
+    banjo::frame_rom::RomSpec spec = frame_rom_spec();
+    banjo::frame_rom::Probe probe = banjo::frame_rom::probe(path, spec);
+    // Rescan either way: a good file becomes valid, a removed or replaced one stops being valid.
+    recomp::check_all_stored_roms();
+    std::u8string game_id = game.game_id;
+    bool valid = recomp::is_rom_valid(game_id);
+    printf("[frame-rom] %s: %s is %s%s (%.1f ms)%s%s\n", action, path.string().c_str(),
+        banjo::frame_rom::status_name(probe.status), probe.converted ? ", converted to .z64" : "",
+        probe.milliseconds, probe.detail.empty() ? "" : ": ", probe.detail.c_str());
+    fflush(stdout);
+    if (probe.status == banjo::frame_rom::Status::Good && valid) {
+        return true;
+    }
+    if (probe.status == banjo::frame_rom::Status::Good) {
+        probe.status = banjo::frame_rom::Status::Unreadable;
+        probe.detail = "The game couldn't load it.";
+    }
+    banjo::frame_rom::PromptText text = banjo::frame_rom::prompt_text(probe, spec);
+    recompui::open_info_prompt(text.header, text.body, "OK", {}, recompui::ButtonStyle::Tertiary);
+    return false;
+}
+
 void on_launcher_init(recompui::LauncherMenu *menu) {
     auto game_options_menu = menu->init_game_options_menu(
         supported_games[0].game_id,
@@ -598,6 +641,14 @@ void on_launcher_init(recompui::LauncherMenu *menu) {
 
     game_options_menu->add_default_options();
     game_options_menu->set_width(30, recompui::Unit::Percent);
+    if (banjo::frame_rom::enabled()) {
+        game_options_menu->set_rom_selection_override([](std::function<void(bool)> done) {
+            done(frame_rom_check("Load ROM"));
+        });
+        game_options_menu->set_start_game_check([]() {
+            return frame_rom_check("Start Game");
+        });
+    }
 
     for (auto option : game_options_menu->get_options()) {
         option->set_justify_content(recompui::JustifyContent::FlexEnd);
@@ -765,6 +816,14 @@ int main(int argc, char** argv) {
 
     // Register configuration path.
     recomp::register_config_path(recompui::file::get_app_folder_path());
+    if (banjo::frame_rom::enabled()) {
+        // Keep a wrong ROM where it is, so Load ROM can say what it is. The desktop build
+        // deletes it at startup.
+        recomp::set_preserve_invalid_stored_roms(true);
+        printf("[frame-rom] Steam Frame ROM handling on: Load ROM checks %s\n",
+            (recomp::get_config_path() / std::filesystem::path(supported_games[0].stored_filename())).string().c_str());
+        fflush(stdout);
+    }
 
     // Register supported games and patches
     for (const auto& game : supported_games) {

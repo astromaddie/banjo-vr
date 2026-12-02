@@ -5,7 +5,8 @@
 #   container-steps.sh tools|rom|recomp|build|package|abi|smoke
 #
 # Environment: BUILD_DIR (default build-linux-<arch>, or build-linux-<arch>-vr with BK_VR=1), JOBS,
-# BUILD_TYPE (default Release), BK_VR (1: the OpenXR VR build),
+# BUILD_TYPE (default Release), BK_VR (1: the OpenXR VR build), RECOMP_STEAM_FRAME (default ON;
+# OFF keeps the desktop file picker behind Load ROM),
 # ROM_FILE (rom step: the original US .z64, mounted read-only by build-linux.sh).
 set -euo pipefail
 
@@ -56,12 +57,13 @@ step_recomp() {
 step_build() {
 	test -d RecompiledFuncs || { echo "run the recomp step first" >&2; exit 1; }
 	# NFD_PORTAL=ON: the file dialog talks to xdg-desktop-portal over D-Bus instead of linking
-	# GTK3.
+	# GTK3. RECOMP_STEAM_FRAME (default ON here): Load ROM explains a missing or wrong ROM in the
+	# launcher instead of opening that dialog, which the Frame can't show.
 	cmake -S . -B "$build" -GNinja -DCMAKE_BUILD_TYPE="$type" \
 		-DCMAKE_C_COMPILER=clang-15 -DCMAKE_CXX_COMPILER=clang++-15 \
 		-DPATCHES_C_COMPILER=clang-15 -DPATCHES_LD=ld.lld-15 \
 		-DCMAKE_C_FLAGS="$flags" -DCMAKE_CXX_FLAGS="$flags" \
-		-DNFD_PORTAL=ON \
+		-DNFD_PORTAL=ON -DRECOMP_STEAM_FRAME="${RECOMP_STEAM_FRAME:-ON}" \
 		-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON '-DCMAKE_INSTALL_RPATH=$ORIGIN/lib' \
 		-DBK_VR="$([[ "$vr" == 1 ]] && echo ON || echo OFF)"
 	cmake --build "$build" --target BanjoRecompiled -j "$jobs"

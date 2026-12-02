@@ -33,7 +33,7 @@ want_sha1="1fe1632098865f639e22c11b9a81ee8f29c75d7a"
 
 # Passed through only when set, so the container script's own defaults apply otherwise.
 env_args=()
-for var in BUILD_DIR JOBS BUILD_TYPE SMOKE_SECONDS BK_VR; do
+for var in BUILD_DIR JOBS BUILD_TYPE SMOKE_SECONDS BK_VR RECOMP_STEAM_FRAME; do
 	[[ -z "${!var:-}" ]] || env_args+=(-e "$var=${!var}")
 done
 
@@ -70,11 +70,17 @@ prepare_vr_dependencies() {
 	bash "$repo/tools/vr/prepare-public-dependencies.sh"
 }
 
+# The launcher patches (third_party/dependency-patches), for flat and VR builds alike. They're
+# applied here on the host because git can't always see a worktree's metadata from the container.
+prepare_dependency_patches() {
+	bash "$repo/tools/prepare-dependency-patches.sh"
+}
+
 case "$step" in
 	image) build_image ;;
 	tools | recomp | package | abi) run_step "$step" ;;
 	build)
-		if [[ "${BK_VR:-0}" == 1 ]]; then prepare_vr_dependencies; fi
+		if [[ "${BK_VR:-0}" == 1 ]]; then prepare_vr_dependencies; else prepare_dependency_patches; fi
 		run_step "$step"
 		;;
 	vrtest)
@@ -96,7 +102,7 @@ case "$step" in
 		;;
 	all)
 		check_rom
-		if [[ "${BK_VR:-0}" == 1 ]]; then prepare_vr_dependencies; fi
+		if [[ "${BK_VR:-0}" == 1 ]]; then prepare_vr_dependencies; else prepare_dependency_patches; fi
 		"$0" image
 		"$0" tools
 		"$0" rom

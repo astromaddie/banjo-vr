@@ -57,6 +57,25 @@ add_compile_definitions(
     __PRFCHWINTRIN_H
 )
 
+# The Steam Frame build (tools/docker/container-steps.sh turns it on): Load ROM checks the stored
+# ROM and explains what's wrong inside the launcher instead of opening the desktop file picker
+# (src/main/frame_rom.cpp). RECOMP_STEAM_FRAME=1 in the environment does the same at run time.
+option(RECOMP_STEAM_FRAME "Steam Frame build: in-launcher ROM prompts instead of the file picker" OFF)
+
+# The launcher patches in third_party/dependency-patches. The build scripts apply them; this
+# catches a build that skipped them, and applies them when git can.
+file(READ ${CMAKE_SOURCE_DIR}/lib/RecompFrontend/recompui/src/base/ui_launcher.h BK_UI_LAUNCHER_H)
+file(READ ${CMAKE_SOURCE_DIR}/lib/N64ModernRuntime/librecomp/src/recomp.cpp BK_RECOMP_CPP)
+string(FIND "${BK_UI_LAUNCHER_H}" "set_rom_selection_override" BK_FRONTEND_PATCHED)
+string(FIND "${BK_RECOMP_CPP}" "preserve_invalid_stored_roms" BK_RUNTIME_PATCHED)
+if (BK_FRONTEND_PATCHED EQUAL -1 OR BK_RUNTIME_PATCHED EQUAL -1)
+    execute_process(COMMAND bash ${CMAKE_SOURCE_DIR}/tools/prepare-dependency-patches.sh
+        RESULT_VARIABLE BK_PATCH_RESULT)
+    if (NOT BK_PATCH_RESULT EQUAL 0)
+        message(FATAL_ERROR "The dependency patches aren't applied. Run tools/prepare-dependency-patches.sh.")
+    endif()
+endif()
+
 if (RECOMP_FLATPAK)
     add_compile_definitions(RECOMP_FLATPAK)
 endif()
@@ -155,6 +174,7 @@ add_executable(BanjoRecompiled)
 
 set (SOURCES
     ${CMAKE_SOURCE_DIR}/src/main/launcher_animation.cpp
+    ${CMAKE_SOURCE_DIR}/src/main/frame_rom.cpp
     ${CMAKE_SOURCE_DIR}/src/main/main.cpp
     ${CMAKE_SOURCE_DIR}/src/main/register_overlays.cpp
     ${CMAKE_SOURCE_DIR}/src/main/register_patches.cpp
@@ -417,6 +437,13 @@ if (BK_VR)
     target_compile_definitions(BanjoRecompiled PRIVATE BK_VR=1
         VR_ENV_PREFIX="BK" VR_APPLICATION_NAME="BanjoVR" VR_GAME_TITLE="Banjo-Kazooie")
     target_link_libraries(BanjoRecompiled PRIVATE ${BK_OPENXR_PREFIX}/lib/libopenxr_loader.a ${CMAKE_DL_LIBS})
+endif()
+
+# frame_rom.cpp hashes with the runtime's copy of xxHash.
+set_source_files_properties(${CMAKE_SOURCE_DIR}/src/main/frame_rom.cpp PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR}/lib/N64ModernRuntime/thirdparty)
+if (RECOMP_STEAM_FRAME)
+    # Only frame_rom.cpp reads it, so switching the option rebuilds one file.
+    set_source_files_properties(${CMAKE_SOURCE_DIR}/src/main/frame_rom.cpp PROPERTIES COMPILE_DEFINITIONS RECOMP_STEAM_FRAME_BUILD=1)
 endif()
 
 set_property(TARGET BanjoRecompiled PROPERTY VS_DEBUGGER_WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
