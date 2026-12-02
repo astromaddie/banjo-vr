@@ -343,8 +343,9 @@ PromptText prompt_text(const Probe& probe, const RomSpec& spec) {
             text.header = "Wrong ROM";
             text.body = file + " in\n" + folder + "\nisn't the right dump. " + probe.detail +
                 "\n\nFound: " + size_text(probe.size) +
-                (probe.sha1.empty() ? std::string() : ", SHA-1:\n" + probe.sha1) +
-                "\nNeeded: " + dump + ", " + size_text(spec.size) + ", SHA-1:\n" + spec.sha1 +
+                (probe.sha1.empty() ? std::string() : "\nSHA-1 " + probe.sha1) +
+                "\nNeeded: " + dump + ", " + size_text(spec.size) +
+                "\nSHA-1 " + spec.sha1 +
                 "\n\nReplace the file with your own dump of that version. " + again;
             break;
     }

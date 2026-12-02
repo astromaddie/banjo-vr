@@ -24,7 +24,8 @@ resolutionOverride, keyed by steam.app.<app id>): without them a new entry is
 offered 72 Hz whatever the app asks for (found 2026-10-16). Set live with
 SteamVR's vrcmd, or in its settings file when SteamVR is not running. When the
 entry is there already as it should be, Steam is not stopped at all.
-Backups go beside each file as *.stargate-backup.
+Backups go beside each file as *.banjovr-backup, one per file, replaced on each run
+(its own name, so other installers' backups are left alone).
 
 (Copied from FrameZDoom's installer, which took it from frame-visualiser; on
 the Frame it is run with python3 from the install folder.)
@@ -91,7 +92,7 @@ def load_shortcuts(path):
 
 def save_shortcuts(path, items):
     if os.path.exists(path):
-        shutil.copyfile(path, path + ".stargate-backup")
+        shutil.copyfile(path, path + ".banjovr-backup")
     data = vdf_write(items) + b"\x08"
     tmp = path + ".tmp"
     open(tmp, "wb").write(data)
@@ -140,7 +141,7 @@ def without_mapping(text, appid):
 def set_compat(appid, tool):
     path = os.path.join(STEAM, "config/config.vdf")
     text = open(path).read()
-    shutil.copyfile(path, path + ".stargate-backup")
+    shutil.copyfile(path, path + ".banjovr-backup")
     text = without_mapping(text, appid)   # (replace a mapping already there for this id)
     m = re.search(r'(\n(\t*)"CompatToolMapping"\n\t*\{\n)', text)
     if not m:
@@ -158,7 +159,7 @@ def remove_compat(appid):
     text = open(path).read()
     new = without_mapping(text, appid)
     if new != text:
-        shutil.copyfile(path, path + ".stargate-backup")
+        shutil.copyfile(path, path + ".banjovr-backup")
         open(path + ".tmp", "w").write(new)
         os.replace(path + ".tmp", path)
 
